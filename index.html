@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FREDCOMMANDE - En Ligne</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root { --accent: #f39c12; --dark: #1a1a2e; --success: #27ae60; --danger: #e74c3c; --bg: #f4f7f6; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg); padding-bottom: 80px; }
+        nav { background: var(--dark); color: white; padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 1000; }
+        .logo { font-size: 1.6rem; font-weight: 900; color: var(--accent); }
+        .btn-nav { background: transparent; border: 1px solid var(--accent); color: var(--accent); padding: 8px 15px; border-radius: 20px; cursor: pointer; }
+        #status-bar { display: none; padding: 15px; text-align: center; font-weight: bold; color: white; }
+        #admin-panel { display: none; background: #1e1e38; color: white; padding: 25px; border-bottom: 5px solid var(--accent); }
+        .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+        .admin-card { background: rgba(255,255,255,0.05); padding: 20px; border-radius: 12px; }
+        .qr-section { text-align: center; background: white; padding: 10px; border-radius: 10px; display: inline-block; margin: 10px 0; }
+        .container { max-width: 900px; margin: 20px auto; padding: 0 20px; }
+        .section-title { border-left: 5px solid var(--accent); padding-left: 10px; margin: 25px 0 15px; font-weight: 800; }
+        .item-card { background: white; border-radius: 12px; padding: 15px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .btn-add { background: var(--success); color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        #cart-bar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--dark); color: white; padding: 15px 30px; border-radius: 40px; cursor: pointer; display: none; z-index: 999; box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
+        #modal-commande { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 2000; color: white; text-align: center; overflow-y: auto; padding-top: 20px; }
+        video { width: 85%; max-width: 380px; border-radius: 15px; border: 3px solid var(--accent); margin: 10px 0; }
+        .input-f { width: 85%; max-width: 350px; padding: 12px; border-radius: 8px; border: none; margin-bottom: 10px; font-size: 1rem; }
+        .order-row { background: white; color: #222; padding: 12px; border-radius: 8px; margin-bottom: 10px; border-left: 5px solid var(--accent); text-align: left; }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <div class="logo">FredCommande</div>
+        <div>
+            <button id="btn-admin-access" class="btn-nav" onclick="authAdmin()">🔒 Gérant</button>
+            <button id="btn-admin-quit" class="btn-nav" onclick="quitterAdmin()" style="display:none; border-color:var(--danger); color:var(--danger)">✖ Quitter</button>
+        </div>
+    </nav>
+
+    <div id="status-bar"></div>
+
+    <div id="admin-panel">
+        <div class="admin-grid">
+            <div class="admin-card" style="text-align: center;">
+                <h3 style="color: var(--accent);">🔗 Accès Client Live</h3>
+                <div class="qr-section"><div id="qrcode"></div></div>
+                <p id="current-url" style="font-size: 9px; opacity: 0.6; word-break: break-all;"></p>
+            </div>
+            <div class="admin-card">
+                <h3>⚙️ Menu & Taux</h3>
+                <p>Taux: 1$ = <input type="number" id="taux-val" value="2800" onchange="refreshUI()" style="width:60px;"> FC</p>
+                <input type="text" id="m-nom" class="input-f" placeholder="Nom">
+                <input type="number" id="m-prix" class="input-f" placeholder="Prix $">
+                <button class="btn-add" onclick="saveProduct()" style="width:100%; background:var(--accent)">Mettre à jour</button>
+                <div id="admin-menu-list" style="margin-top:10px; max-height:100px; overflow-y:auto;"></div>
+            </div>
+            <div class="admin-card">
+                <h3>🔔 Commandes</h3>
+                <div id="admin-orders-list"><em>Aucune commande...</em></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="section-title">🥘 MENU</div>
+        <div id="client-menu-list"></div>
+        <div class="section-title">📑 SUIVI</div>
+        <div id="suivi-client-list"><p style="color:#888; font-size: 0.8rem;">Vos validations apparaîtront ici.</p></div>
+    </div>
+
+    <div id="cart-bar" onclick="ouvrirFinalisation()">🛒 Panier (<span id="cart-count">0</span>) • <span id="cart-total">0</span> $</div>
+
+    <div id="modal-commande">
+        <h2>Photo & Validation</h2>
+        <div id="cart-summary" style="background:rgba(255,255,255,0.1); padding:15px; margin:10px auto; max-width:350px; border-radius:10px; text-align:left;"></div>
+        <input type="tel" id="c-tel" class="input-f" placeholder="N° WhatsApp"><br>
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas" style="display:none;"></canvas>
+        <div id="loader" style="display:none; color:var(--accent)">📍 Localisation en cours...</div>
+        <button class="btn-add" style="width:85%; padding:15px;" onclick="envoyerCommande()">🚀 ENVOYER</button>
+        <br><button onclick="fermerModal()" style="background:none; border:none; color:white; margin-top:15px; cursor:pointer;">Annuler</button>
+    </div>
+
+<script>
+    const { jsPDF } = window.jspdf;
+    let flux = null;
+    let menu = [{ id: 1, nom: "Poulet Mayo", prix: 10 }];
+    let panier = [];
+    let modId = null;
+
+    function updateLiveQR() {
+        const url = window.location.href;
+        document.getElementById("current-url").innerText = url;
+        const qrd = document.getElementById("qrcode");
+        qrd.innerHTML = "";
+        new QRCode(qrd, { text: url, width: 130, height: 130 });
+    }
+
+    function authAdmin() {
+        if(prompt("Code Fred :") === "12345") {
+            document.getElementById('admin-panel').style.display = 'block';
+            document.getElementById('btn-admin-access').style.display = 'none';
+            document.getElementById('btn-admin-quit').style.display = 'block';
+            updateLiveQR();
+            refreshUI();
+        }
+    }
+
+    function quitterAdmin() {
+        document.getElementById('admin-panel').style.display = 'none';
+        document.getElementById('btn-admin-access').style.display = 'block';
+        document.getElementById('btn-admin-quit').style.display = 'none';
+    }
+
+    function refreshUI() {
+        const taux = document.getElementById('taux-val').value || 1;
+        document.getElementById('client-menu-list').innerHTML = menu.map(p => `
+            <div class="item-card">
+                <div><strong>${p.nom}</strong><br><span style="color:var(--success)">${p.prix}$</span> <small>(${p.prix * taux} FC)</small></div>
+                <button class="btn-add" onclick="ajouterAuPanier(${p.id})">Ajouter</button>
+            </div>
+        `).join('');
+        document.getElementById('admin-menu-list').innerHTML = menu.map(p => `
+            <div style="display:flex; justify-content:space-between; margin-bottom:5px; font-size:11px;">
+                <span>${p.nom}</span><button onclick="editP(${p.id})">✏️</button>
+            </div>
+        `).join('');
+    }
+
+    function saveProduct() {
+        const n = document.getElementById('m-nom').value, p = parseFloat(document.getElementById('m-prix').value);
+        if(!n || !p) return;
+        if(modId) { menu = menu.map(x => x.id === modId ? {...x, nom:n, prix:p} : x); modId = null; }
+        else { menu.push({ id: Date.now(), nom: n, prix: p }); }
+        document.getElementById('m-nom').value = ""; document.getElementById('m-prix').value = "";
+        refreshUI();
+    }
+
+    function editP(id) { const p = menu.find(x => x.id === id); document.getElementById('m-nom').value = p.nom; document.getElementById('m-prix').value = p.prix; modId = id; }
+    function ajouterAuPanier(id) { panier.push(menu.find(x => x.id === id)); updateCart(); }
+    function updateCart() {
+        const total = panier.reduce((s, i) => s + i.prix, 0);
+        document.getElementById('cart-bar').style.display = panier.length > 0 ? 'block' : 'none';
+        document.getElementById('cart-count').innerText = panier.length;
+        document.getElementById('cart-total').innerText = total;
+    }
+
+    async function ouvrirFinalisation() {
+        document.getElementById('cart-summary').innerHTML = panier.map(x => `• ${x.nom}`).join('<br>') + `<br><strong>Total: ${document.getElementById('cart-total').innerText}$</strong>`;
+        document.getElementById('modal-commande').style.display = 'block';
+        flux = await navigator.mediaDevices.getUserMedia({ video: true });
+        document.getElementById('video').srcObject = flux;
+    }
+
+    function envoyerCommande() {
+        const tel = document.getElementById('c-tel').value; if(!tel) return alert("N° Requis");
+        document.getElementById('loader').style.display = 'block';
+        const canvas = document.getElementById('canvas'), v = document.getElementById('video');
+        canvas.width = v.videoWidth; canvas.height = v.videoHeight;
+        canvas.getContext('2d').drawImage(v, 0, 0);
+        const photo = canvas.toDataURL('image/jpeg', 0.5);
+
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+            const orderId = "#" + Math.random().toString(36).substr(2, 4).toUpperCase();
+            let adr = "Lieu détecté";
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`);
+                const d = await res.json(); adr = `${d.address.road || 'Avenue'}, Q/${d.address.suburb || 'Quartier'}`;
+            } catch(e) {}
+
+            const html = `
+                <div class="order-row" id="row-${orderId}">
+                    <strong>ID: ${orderId}</strong> | 📞 ${tel}<br>
+                    <small>${panier.map(x=>x.nom).join(', ')}</small><br>
+                    <small>📍 ${adr}</small><br>
+                    <button onclick="reponse('OK','${orderId}','${tel}','${panier.map(x=>x.nom).join(', ')}','${document.getElementById('cart-total').innerText}','${adr}','${photo}')" style="background:var(--success); color:white; border:none; padding:5px; border-radius:4px;">Valider</button>
+                    <button id="wa-${orderId}" style="display:none; background:#25D366; color:white; border:none; padding:5px; margin-top:5px; width:100%;" onclick="genPDF('${orderId}','${tel}','${panier.map(x=>x.nom).join(', ')}','${document.getElementById('cart-total').innerText}','${adr}','${photo}')">PDF & WhatsApp</button>
+                </div>`;
+            document.getElementById('admin-orders-list').insertAdjacentHTML('afterbegin', html);
+            showStatus(`⏳ Envoyé ! ID: ${orderId}`, "#34495e");
+            panier = []; updateCart(); fermerModal();
+            document.getElementById('loader').style.display = 'none';
+        });
+    }
+
+    function reponse(status, id, tel, items, total, adr, photo) {
+        if(status === 'OK') {
+            showStatus(`✅ Commande ${id} ACCEPTÉE !`, "var(--success)");
+            document.getElementById('wa-'+id).style.display = 'block';
+            document.getElementById('suivi-client-list').innerHTML = `<div class="order-row"><strong>${id} - OK ✅</strong><br><small>${adr}</small></div>`;
+        }
+    }
+
+    function showStatus(txt, bg) { const b = document.getElementById('status-bar'); b.style.display = 'block'; b.innerText = txt; b.style.background = bg; }
+
+    function genPDF(id, tel, items, total, adr, photo) {
+        const doc = new jsPDF();
+        doc.text("FREDCOMMANDE", 20, 20); doc.text(`Facture: ${id}`, 20, 30); doc.text(`Articles: ${items}`, 20, 40);
+        doc.text(`Total: ${total}$`, 20, 50); doc.text(`Adresse: ${adr}`, 20, 60);
+        if(photo) doc.addImage(photo, 'JPEG', 20, 70, 50, 40);
+        doc.save(`Recu_${id}.pdf`);
+        window.open(`https://wa.me/${tel}?text=Commande ${id} validée !`);
+    }
+
+    function fermerModal() { document.getElementById('modal-commande').style.display = 'none'; if(flux) flux.getTracks().forEach(t => t.stop()); }
+    refreshUI();
+</script>
+</body>
+</html>
